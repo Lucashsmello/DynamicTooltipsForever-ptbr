@@ -1,0 +1,5 @@
+.agents/
+*.bak
+*.dtfptbr.bak
+.DS_Store
+Thumbs.db

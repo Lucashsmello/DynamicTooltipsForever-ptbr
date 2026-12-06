@@ -1,0 +1,17 @@
+package-as: DynamicTooltipsForever_ptBR
+
+move-folders:
+  DynamicTooltipsForever_ptBR/DynamicTooltipsForever_ptBR: DynamicTooltipsForever_ptBR
+
+ignore:
+  - .agents
+  - .git
+  - .github
+  - .gitignore
+  - AGENTS.md
+  - README.md
+  - main_implementation_plan.md
+  - patches
+  - scripts
+  - tests
+  - DynamicTooltipsForever_ptBR/tests

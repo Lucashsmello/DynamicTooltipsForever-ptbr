@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: |cff66ccffDynamicTooltips Forever|r |cff00cc66(pt-BR)|r
+## Notes: Suporte completo ao cliente Português do Brasil (pt-BR) para o DynamicTooltips Forever (modo híbrido: hooks nativos + fallback automático).
+## Author: DynamicTooltipsForever-ptbr Contributors
+## Version: 0.1.0
+## Dependencies: DynamicTooltipsForever
+## SavedVariables: DynamicTooltipsPtBRDB
+## DefaultState: enabled
+## IconTexture: Interface\Icons\INV_Misc_QuestionMark
+
+Core.lua
+LocaleData.lua
+RuntimeAliases.lua
+ParsePtBR.lua
+OutputPtBR.lua
+Bridge.lua
+Collector.lua
+Options.lua

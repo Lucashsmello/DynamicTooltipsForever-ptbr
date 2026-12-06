@@ -1,0 +1,92 @@
+--- a/Core.lua
++++ b/Core.lua
+@@ -17,6 +17,7 @@
+ local _, DT = ...
+ DT.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("DynamicTooltipsForever", "Version"))
+     or "1.2.52"
++DT.LocaleHookVersion = 1
+ 
+ -- ============================================================================
+ -- DEFAULT DATABASE
+--- a/Scaling.lua
++++ b/Scaling.lua
+@@ -60,18 +60,18 @@
+ local SplitRow                     = DT.Util.SplitRow
+ local ThemedColors                 = DT.Util.ThemedColors
+ 
+--- from Parse.lua
+-local ParseWeaponPercent             = DT.Parse.ParseWeaponPercent
+-local ParsePerWeaponBonus            = DT.Parse.ParsePerWeaponBonus
+-local ParseBaseDamageFromTooltip     = DT.Parse.ParseBaseDamageFromTooltip
+-local ParseHealingFromTooltip        = DT.Parse.ParseHealingFromTooltip
+-local ParseDotBaseDamageFromTooltip  = DT.Parse.ParseDotBaseDamageFromTooltip
+-local ParseHotBaseHealingFromTooltip = DT.Parse.ParseHotBaseHealingFromTooltip
+-local ParseBloomHealFromTooltip      = DT.Parse.ParseBloomHealFromTooltip
+-local ParseComboPointDamage          = DT.Parse.ParseComboPointDamage
+-local ParseAreaPart                  = DT.Parse.ParseAreaPart
+-local ParsePeriodicDuration          = DT.Parse.ParsePeriodicDuration
+-local AddMetaLines                   = DT.Parse.AddMetaLines
++-- from Parse.lua (dynamic dispatch so locale companion addons can override DT.Parse.*)
++local function ParseWeaponPercent(...)             return DT.Parse.ParseWeaponPercent(...) end
++local function ParsePerWeaponBonus(...)            return DT.Parse.ParsePerWeaponBonus(...) end
++local function ParseBaseDamageFromTooltip(...)     return DT.Parse.ParseBaseDamageFromTooltip(...) end
++local function ParseHealingFromTooltip(...)        return DT.Parse.ParseHealingFromTooltip(...) end
++local function ParseDotBaseDamageFromTooltip(...)  return DT.Parse.ParseDotBaseDamageFromTooltip(...) end
++local function ParseHotBaseHealingFromTooltip(...) return DT.Parse.ParseHotBaseHealingFromTooltip(...) end
++local function ParseBloomHealFromTooltip(...)      return DT.Parse.ParseBloomHealFromTooltip(...) end
++local function ParseComboPointDamage(...)          return DT.Parse.ParseComboPointDamage(...) end
++local function ParseAreaPart(...)                  return DT.Parse.ParseAreaPart(...) end
++local function ParsePeriodicDuration(...)          return DT.Parse.ParsePeriodicDuration(...) end
++local function AddMetaLines(...)                   return DT.Parse.AddMetaLines(...) end
+ 
+ -- ============================================================================
+ -- SECTION ORDERING: Tooltip proxy that buffers AddLine/AddDoubleLine by section
+@@ -118,10 +118,22 @@
+     -- (reading and setting fields, other methods) goes to the real tooltip.
+     -- Mark / DropSince: take back all lines buffered after a mark, in every
+     -- section (Guarded, for lines computed from a missing value).
++    local function fmt(s)
++        return (DT.FormatOutputLine and type(s) == "string") and DT.FormatOutputLine(s) or s
++    end
+     local proxy = {
+-        AddLine       = function(_, ...) push({t = "L", a = {...}}) end,
+-        AddDoubleLine = function(_, ...) push({t = "DL", a = {...}}) end,
+-        AddRow        = function(_, row) row.t = "R" push(row) end,
++        AddLine       = function(_, t, ...) push({t = "L", a = {fmt(t), ...}}) end,
++        AddDoubleLine = function(_, l, r, ...) push({t = "DL", a = {fmt(l), fmt(r), ...}}) end,
++        AddRow        = function(_, row)
++            if DT.FormatOutputLine then
++                if type(row.text) == "string" then row.text = fmt(row.text) end
++                if type(row.label) == "string" then row.label = fmt(row.label) end
++                if type(row.value) == "string" then row.value = fmt(row.value) end
++                if type(row.compact) == "string" then row.compact = fmt(row.compact) end
++            end
++            row.t = "R"
++            push(row)
++        end,
+         SetSection    = function(_, name) curSection = name end,
+         Mark          = function() return seq end,
+         DropSince     = function(_, mark)
+--- a/DynamicTooltipsForever.lua
++++ b/DynamicTooltipsForever.lua
+@@ -20,13 +20,13 @@
+ local TooltipHasSecretText = DT.Util.TooltipHasSecretText
+ local ThemedColors         = DT.Util.ThemedColors
+ 
+--- from Parse.lua
+-local AddMetaLines               = DT.Parse.AddMetaLines
+-local ShowMetaUnderName          = DT.Parse.ShowMetaUnderName
+-local GetSpellManaCost           = DT.Parse.GetSpellManaCost
+-local ExtractAndHideBlizzardMeta = DT.Parse.ExtractAndHideBlizzardMeta
+-local SetGameLines               = DT.Parse.SetGameLines
+-local HideComboPointTable        = DT.Parse.HideComboPointTable
++-- from Parse.lua (dynamic dispatch so locale companion addons can override DT.Parse.*)
++local function AddMetaLines(...)               return DT.Parse.AddMetaLines(...) end
++local function ShowMetaUnderName(...)          return DT.Parse.ShowMetaUnderName(...) end
++local function GetSpellManaCost(...)           return DT.Parse.GetSpellManaCost(...) end
++local function ExtractAndHideBlizzardMeta(...) return DT.Parse.ExtractAndHideBlizzardMeta(...) end
++local function SetGameLines(...)               return DT.Parse.SetGameLines(...) end
++local function HideComboPointTable(...)        return DT.Parse.HideComboPointTable(...) end
+ 
+ -- from Styling.lua
+ local StyleTooltipText      = DT.Styling.StyleTooltipText
