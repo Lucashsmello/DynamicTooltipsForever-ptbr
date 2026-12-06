@@ -144,3 +144,27 @@ test("LocaleData mapeia talentos coletados de Paladin e Priest por spellID e nom
     assertEquals(LD.TalentPtToEn["arbítrio sagrado"], "Sacred Arbiter")
     assertEquals(LD.TalentPtToEn["reduto"], "Bastion")
 end)
+
+test("ParsePtBR.CanonicalizeMeta converte meta pt-BR para formato exigido por Scaling.lua", function()
+    local C = DynamicTooltipsPtBR.ParsePtBR.CanonicalizeMeta
+    assertEquals(C("mana", "150 de Mana"), "150 Mana")
+    assertEquals(C("cost", "40 de Energia"), "40 Energy")
+    assertEquals(C("cost", "25 de Raiva"), "25 Rage")
+    assertEquals(C("cost", "50 de Concentração"), "50 Focus")
+    assertEquals(C("castTime", "Lançamento de 1,3 s"), "1.3 sec cast")
+    assertEquals(C("castTime", "Instantâneo"), "Instant")
+    assertEquals(C("castTime", "Canalizado"), "Channeled")
+    assertEquals(C("castTime", "Próximo corpo a corpo"), "Next melee")
+    assertEquals(C("cooldown", "Recarga de 8 s"), "8 sec cooldown")
+    assertEquals(C("cooldown", "Recarga de 1,5 min"), "1.5 min cooldown")
+    assertEquals(C("range", "Alcance de 30 m"), "30 yd range")
+    assertEquals(C("range", "Alcance de ataques corpo a corpo"), "Melee Range")
+end)
+
+test("OutputPtBR traduz linhas de eficiencia e DPS por lancamento/recarga", function()
+    local O = DynamicTooltipsPtBR.OutputPtBR
+    DynamicTooltipsPtBR.DB.translateOutput = true
+    assertEquals(O.TranslateText("Efficiency: |cff80ccff1.25|r damage per Mana"), "Eficiência: |cff80ccff1.25|r dano por Mana")
+    assertEquals(O.TranslateText("|cffffa600115.4|r Damage per Second (1.3 sec cast)"), "|cffffa600115.4|r de Dano por Segundo (1.3 s de lançamento)")
+    assertEquals(O.TranslateText("|cffffa60018.9|r Damage per Second (8 sec cooldown)"), "|cffffa60018.9|r de Dano por Segundo (8 s de recarga)")
+end)

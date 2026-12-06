@@ -515,6 +515,61 @@ local function SecondarySpellName(data)
     return nil
 end
 
+-- Converte uma linha de Meta pt-BR para o formato canônico en-US exigido por Scaling.lua
+-- (AddCastTimeDps, CooldownSeconds, CastTimeEfficiencySeconds, AddEfficiency, EnergyAbilityTime).
+function P.CanonicalizeMeta(kind, text)
+    if type(text) ~= "string" or text == "" then return text end
+    local s = P.CleanTooltipText(P.ResolveGrammar(text))
+    if kind == "mana" then
+        local n = s:match("^(%d+)")
+        return n and (n .. " Mana") or s
+    elseif kind == "cost" then
+        local n = s:match("^(%d+)")
+        if not n then return s end
+        if s:match("[Rr]aiva") then return n .. " Rage" end
+        if s:match("[Ee]nergia") then return n .. " Energy" end
+        if s:match("[Cc]oncentração") or s:match("[Ff]oco") then return n .. " Focus" end
+        local a, b = s:match("^(%d+)%s+pontos?%s+de%s+[Vv]ida,%s+mais%s+(%d+)%s+por%s+segundo$")
+        if a and b then return a .. " Health, plus " .. b .. " per sec" end
+        if s:match("[Vv]ida") then return n .. " Health" end
+        return s
+    elseif kind == "combo" then
+        local a, b = s:match("^(%d+)%s+a%s+(%d+)")
+        if a and b then return a .. " to " .. b .. " Combo Points" end
+        return s
+    elseif kind == "range" then
+        local r = s:match("^[^:]+:%s*[Aa]lcance%s+de%s+([%d%-]+)%s*m$")
+            or s:match("^[Aa]lcance%s+de%s+([%d%-]+)%s*m$")
+            or s:match("^([%d%-]+)%s*m%s+de%s+alcance$")
+        if r then return r .. " yd range" end
+        if s:match("[Cc]orpo%s+a%s+corpo") then return "Melee Range" end
+        if s:match("[Ii]limitado") then return "Unlimited range" end
+        return s
+    elseif kind == "castTime" then
+        local sec = s:match("^[Ll]ançamento%s+de%s+([%d%.]+)%s+s$")
+            or s:match("^([%d%.]+)%s+s%s+de%s+lançamento$")
+            or s:match("^([%d%.]+)%s+seg%.?%s+de%s+lançamento$")
+        if sec then return sec .. " sec cast" end
+        if s:match("^[Ii]nstantâne[oa]$") or s:match("^[Ll]ançamento%s+instantâneo$") then return "Instant" end
+        if s:match("^[Cc]analizad[oa]$") then return "Channeled" end
+        if s:match("^[Pp]róximo%s+corpo%s+a%s+corpo$")
+            or s:match("^[Pp]róximo%s+ataque%s+corpo%s+a%s+corpo$")
+            or s:match("^[Pp]róximo%s+golpe$") then
+            return "Next melee"
+        end
+        return s
+    elseif kind == "cooldown" then
+        local sec = s:match("^[Rr]ecarga%s+de%s+([%d%.]+)%s+s$") or s:match("^([%d%.]+)%s+s%s+de%s+recarga$")
+        if sec then return sec .. " sec cooldown" end
+        local mn = s:match("^[Rr]ecarga%s+de%s+([%d%.]+)%s+min$") or s:match("^([%d%.]+)%s+min%s+de%s+recarga$")
+        if mn then return mn .. " min cooldown" end
+        local hr = s:match("^[Rr]ecarga%s+de%s+([%d%.]+)%s+h$") or s:match("^([%d%.]+)%s+h%s+de%s+recarga$")
+        if hr then return hr .. " hr cooldown" end
+        return s
+    end
+    return s
+end
+
 function P.ExtractAndHideBlizzardMeta(tooltip, data)
     local meta = { mana = nil, range = nil, castTime = nil, cooldown = nil }
     local tooltipName = tooltip.GetName and tooltip:GetName()
@@ -524,8 +579,10 @@ function P.ExtractAndHideBlizzardMeta(tooltip, data)
     for i = 2, tooltip:NumLines() do
         local leftFS  = _G[tooltipName .. "TextLeft" .. i]
         local rightFS = _G[tooltipName .. "TextRight" .. i]
-        local left  = P.CleanTooltipText(SafeGetText(leftFS))
-        local right = P.CleanTooltipText(SafeGetText(rightFS))
+        local leftRaw  = SafeGetText(leftFS)
+        local rightRaw = SafeGetText(rightFS)
+        local left  = P.CleanTooltipText(P.ResolveGrammar(leftRaw))
+        local right = P.CleanTooltipText(P.ResolveGrammar(rightRaw))
         if secondaryName and left == secondaryName then break end
 
         local hideLine = false
@@ -537,9 +594,11 @@ function P.ExtractAndHideBlizzardMeta(tooltip, data)
                 if part.kind == "mana" then
                     meta.mana = part.text:match("(%d+)")
                 elseif part.kind == "cost" then
-                    meta.cost = part.text
+                    meta.cost = P.CanonicalizeMeta("cost", part.text)
+                    meta.displayCost = part.text
                 else
-                    meta.comboCost = part.text
+                    meta.comboCost = P.CanonicalizeMeta("combo", part.text)
+                    meta.displayComboCost = part.text
                 end
             end
             hideLine = true
@@ -547,26 +606,38 @@ function P.ExtractAndHideBlizzardMeta(tooltip, data)
         end
 
         if P.IsRange(left) then
-            meta.range = left; hideLine = true; isMetaLine = true
+            meta.range = P.CanonicalizeMeta("range", left)
+            meta.displayRange = leftRaw
+            hideLine = true; isMetaLine = true
         end
         if P.IsRange(right) then
-            meta.range = right; isMetaLine = true
+            meta.range = P.CanonicalizeMeta("range", right)
+            meta.displayRange = rightRaw
+            isMetaLine = true
             if rightFS then rightFS:SetText(""); rightFS:Hide() end
         end
 
         if P.IsCastTime(left) then
-            meta.castTime = left; hideLine = true; isMetaLine = true
+            meta.castTime = P.CanonicalizeMeta("castTime", left)
+            meta.displayCastTime = leftRaw
+            hideLine = true; isMetaLine = true
         end
         if P.IsCastTime(right) then
-            meta.castTime = right; isMetaLine = true
+            meta.castTime = P.CanonicalizeMeta("castTime", right)
+            meta.displayCastTime = rightRaw
+            isMetaLine = true
             if rightFS then rightFS:SetText(""); rightFS:Hide() end
         end
 
         if P.IsCooldown(left) then
-            meta.cooldown = left; hideLine = true; isMetaLine = true
+            meta.cooldown = P.CanonicalizeMeta("cooldown", left)
+            meta.displayCooldown = leftRaw
+            hideLine = true; isMetaLine = true
         end
         if P.IsCooldown(right) then
-            meta.cooldown = right; isMetaLine = true
+            meta.cooldown = P.CanonicalizeMeta("cooldown", right)
+            meta.displayCooldown = rightRaw
+            isMetaLine = true
             if rightFS then rightFS:SetText(""); rightFS:Hide() end
         end
 
@@ -581,6 +652,52 @@ function P.ExtractAndHideBlizzardMeta(tooltip, data)
     end
 
     return meta
+end
+
+function P.ShowMetaUnderName(tooltip, meta, manaCost)
+    local DT = DTP.GetDT()
+    if not meta or not meta.firstLine or not DT or not DT.Util then return end
+    local tooltipName = tooltip.GetName and tooltip:GetName()
+    local leftFS = tooltipName and _G[tooltipName .. "TextLeft" .. meta.firstLine]
+    local rightFS = tooltipName and _G[tooltipName .. "TextRight" .. meta.firstLine]
+    if not leftFS then return end
+
+    local c = DT.Util.ThemedColors()
+    local ColorText = DT.Util.ColorText
+    local parts = {}
+    local ptbr = DTP.DB and DTP.DB.translateOutput
+
+    if DT.DB and DT.DB.showMana then
+        if manaCost and manaCost > 0 then
+            table.insert(parts, ColorText(manaCost .. (ptbr and " de Mana" or " Mana"), c.mana))
+        elseif meta.displayCost or meta.cost then
+            table.insert(parts, ColorText(ptbr and (meta.displayCost or meta.cost) or meta.cost, c.mana))
+        end
+        if meta.displayComboCost or meta.comboCost then
+            table.insert(parts, ColorText(ptbr and (meta.displayComboCost or meta.comboCost) or meta.comboCost, c.mana))
+        end
+    end
+    if meta.displayRange or meta.range then
+        table.insert(parts, ColorText(ptbr and (meta.displayRange or meta.range) or meta.range, c.range))
+    end
+    if meta.displayCastTime or meta.castTime then
+        table.insert(parts, ColorText(ptbr and (meta.displayCastTime or meta.castTime) or meta.castTime, c.castTime))
+    end
+    local cdDisplay = ptbr and (meta.displayCooldown or meta.cooldown) or meta.cooldown
+    if #parts == 0 and not cdDisplay then return end
+
+    leftFS:SetText(table.concat(parts, "    "))
+    leftFS:Show()
+    if rightFS then
+        if cdDisplay then
+            rightFS:SetText(ColorText(cdDisplay, c.cooldown or c.castTime))
+            rightFS:Show()
+        else
+            rightFS:SetText("")
+            rightFS:Hide()
+        end
+    end
+    meta.shownUnderName = true
 end
 
 -- Anexa todos os parsers pt-BR diretamente em DT.Parse no Modo Hook Limpo
@@ -601,6 +718,7 @@ function P:AttachToHook()
     DT.Parse.ParseAreaPart                  = P.ParseAreaPart
     DT.Parse.ParsePeriodicDuration          = P.ParsePeriodicDuration
     DT.Parse.ExtractAndHideBlizzardMeta     = P.ExtractAndHideBlizzardMeta
+    DT.Parse.ShowMetaUnderName              = P.ShowMetaUnderName
     DT.Parse.HideComboPointTable            = P.HideComboPointTable
     DTP.Debug("ParsePtBR anexado em DT.Parse (Modo Hook Limpo).")
 end

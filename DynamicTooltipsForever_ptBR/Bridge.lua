@@ -155,12 +155,89 @@ function B.NormalizeLineForOriginalParser(text)
     return s
 end
 
+-- Converte temporariamente apenas as linhas de Meta visíveis nos FontStrings (ex.: "150 de Mana",
+-- "Lançamento de 1,3 s", "Recarga de 8 s", "Alcance de 30 m") para en-US canônico ANTES de
+-- ProcessSpellTooltip rodar, para que ExtractAndHideBlizzardMeta e Scaling.lua (DPS, Cooldown DPS,
+-- Eficiência de Mana/Energia/Lançamento) recebam `meta` completo. Guarda os textos originais pt-BR
+-- para restaurar a exibição em português no pós-hook.
+local function PrepareMetaFontStrings(tooltip)
+    local P = DTP.ParsePtBR
+    local name = tooltip.GetName and tooltip:GetName()
+    if not name or not tooltip.NumLines then return nil end
+
+    local saved = {
+        lines = {},
+        firstLine = nil,
+        mana = nil,
+        displayCost = nil,
+        displayComboCost = nil,
+        displayRange = nil,
+        displayCastTime = nil,
+        displayCooldown = nil,
+    }
+
+    local function TranslateMetaText(raw)
+        if type(raw) ~= "string" or raw == "" or IsSecret(raw) then return nil, nil end
+        local clean = P.CleanTooltipText(P.ResolveGrammar(raw))
+        local parts = P.CostParts(clean)
+        if parts then
+            local enParts = {}
+            for _, part in ipairs(parts) do
+                if part.kind == "mana" then
+                    saved.mana = part.text:match("(%d+)")
+                    enParts[#enParts + 1] = P.CanonicalizeMeta("mana", part.text)
+                elseif part.kind == "cost" then
+                    saved.displayCost = part.text
+                    enParts[#enParts + 1] = P.CanonicalizeMeta("cost", part.text)
+                else
+                    saved.displayComboCost = part.text
+                    enParts[#enParts + 1] = P.CanonicalizeMeta("combo", part.text)
+                end
+            end
+            return table.concat(enParts, "\n"), "cost"
+        end
+        if P.IsRange(clean) then
+            saved.displayRange = raw
+            return P.CanonicalizeMeta("range", clean), "range"
+        end
+        if P.IsCastTime(clean) then
+            saved.displayCastTime = raw
+            return P.CanonicalizeMeta("castTime", clean), "castTime"
+        end
+        if P.IsCooldown(clean) then
+            saved.displayCooldown = raw
+            return P.CanonicalizeMeta("cooldown", clean), "cooldown"
+        end
+        return nil, nil
+    end
+
+    for i = 2, tooltip:NumLines() do
+        local leftFS = _G[name .. "TextLeft" .. i]
+        local rightFS = _G[name .. "TextRight" .. i]
+        local leftRaw = leftFS and leftFS.GetText and leftFS:GetText()
+        local rightRaw = rightFS and rightFS.GetText and rightFS:GetText()
+
+        local leftEn = TranslateMetaText(leftRaw)
+        local rightEn = TranslateMetaText(rightRaw)
+
+        if leftEn or rightEn then
+            saved.lines[i] = { left = leftRaw, right = rightRaw }
+            if not saved.firstLine then saved.firstLine = i end
+            if leftEn and leftFS then leftFS:SetText(leftEn) end
+            if rightEn and rightFS then rightFS:SetText(rightEn) end
+        end
+    end
+
+    return saved.firstLine and saved or nil
+end
+
 local function OnPreSpellData(tooltip, data)
     if DTP.GetMode() ~= "bridge" then return end
     if not tooltip or type(data) ~= "table" or type(data.lines) ~= "table" then return end
 
     tooltip._ptbrPreLineCount = tooltip.NumLines and tooltip:NumLines() or 1
     tooltip._ptbrNormalized = true
+    tooltip._ptbrOrigMeta = PrepareMetaFontStrings(tooltip)
 
     for _, line in ipairs(data.lines) do
         local left = line.leftText
@@ -172,19 +249,34 @@ end
 
 local function OnPostSpellData(tooltip, data)
     if DTP.GetMode() ~= "bridge" then return end
-    if not tooltip or not tooltip.DT_isSpellTooltip then return end
+    if not tooltip then return end
 
     local DT = DTP.GetDT()
     local P = DTP.ParsePtBR
+    local origMeta = tooltip._ptbrOrigMeta
+    tooltip._ptbrOrigMeta = nil
 
-    -- Se o original não ocultou as linhas de meta em pt-BR nos FontStrings visíveis, ocultamos/compactamos agora
-    if P and DT and DT.Parse and DT.Parse.ShowMetaUnderName then
-        local meta = P.ExtractAndHideBlizzardMeta(tooltip, data)
-        if meta and meta.firstLine then
-            local spellID = tooltip.DT_processedSpell
-            local manaCost = meta.mana and tonumber(meta.mana) or (DT.Parse.GetSpellManaCost and DT.Parse.GetSpellManaCost(spellID))
-            DT.Parse.ShowMetaUnderName(tooltip, meta, manaCost)
+    -- Se DynamicTooltipsForever não processou este tooltip (ex.: desativado ou texto secreto),
+    -- restaura os FontStrings originais de meta em português sem deixar nada em inglês.
+    if not tooltip.DT_isSpellTooltip then
+        if origMeta and tooltip.GetName then
+            local name = tooltip:GetName()
+            for i, pair in pairs(origMeta.lines) do
+                local leftFS = _G[name .. "TextLeft" .. i]
+                local rightFS = _G[name .. "TextRight" .. i]
+                if leftFS and pair.left then leftFS:SetText(pair.left); leftFS:Show() end
+                if rightFS and pair.right then rightFS:SetText(pair.right); rightFS:Show() end
+            end
         end
+        return
+    end
+
+    -- Restaura a linha compacta de meta sob o nome em português (com cores do tema)
+    if origMeta and P and P.ShowMetaUnderName then
+        local spellID = tooltip.DT_processedSpell
+        local manaCost = origMeta.mana and tonumber(origMeta.mana)
+            or (DT and DT.Parse and DT.Parse.GetSpellManaCost and DT.Parse.GetSpellManaCost(spellID))
+        P.ShowMetaUnderName(tooltip, origMeta, manaCost)
     end
 
     -- Oculta tabela de pontos de combo em pt-BR quando Shift não está pressionado
