@@ -127,6 +127,7 @@ function B.NormalizeLineForOriginalParser(text)
     s = s:gsub("(%d+)%s+a%s+(%d+)", "%1 to %2")
 
     -- Híbridos DoT/HoT e ações principais
+    s = s:gsub("mais%s+(%d+)%s+de%s+dano%s+d[eo]%s+([%a]+)%s+over", "additional %1 %2 damage over")
     s = s:gsub("mais%s+(%d+)%s+de%s+dano%s+([%a]+)%s+over", "additional %1 %2 damage over")
     s = s:gsub("mais%s+(%d+)%s+de%s+dano%s+over", "additional %1 damage over")
     s = s:gsub("mais%s+(%d+)%s+de%s+vida%s+over", "additional %1 health over")

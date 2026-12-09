@@ -168,3 +168,39 @@ test("OutputPtBR traduz linhas de eficiencia e DPS por lancamento/recarga", func
     assertEquals(O.TranslateText("|cffffa600115.4|r Damage per Second (1.3 sec cast)"), "|cffffa600115.4|r de Dano por Segundo (1.3 s de lançamento)")
     assertEquals(O.TranslateText("|cffffa60018.9|r Damage per Second (8 sec cooldown)"), "|cffffa60018.9|r de Dano por Segundo (8 s de recarga)")
 end)
+
+test("LocaleData e parsers cobrem talentos e feiticos coletados de Mage", function()
+    local LD = DynamicTooltipsPtBR.LocaleData
+    local P = DynamicTooltipsPtBR.ParsePtBR
+    local norm = DynamicTooltipsPtBR.Bridge.NormalizeLineForOriginalParser
+
+    assertEquals(LD.TalentSpellIDToEn[11124], "Fire Power")
+    assertEquals(LD.TalentSpellIDToEn[11242], "Arcane Impact")
+    assertEquals(LD.TalentSpellIDToEn[400574], "Arcane Blast")
+    assertEquals(LD.TalentSpellIDToEn[18459], "Incineration")
+    assertEquals(LD.TalentSpellIDToEn[11190], "Improved Cone of Cold")
+    assertEquals(LD.TalentPtToEn["poder de fogo"], "Fire Power")
+
+    local tipFireball = FakeTooltip({ "Lança uma bola flamejante que causa 131 a 175 de dano de Fogo e mais 24 de dano de Fogo ao longo de 8 s." })
+    local mn, mx = P.ParseBaseDamageFromTooltip(tipFireball)
+    assertEquals(mn, 131)
+    assertEquals(mx, 175)
+    assertEquals(P.ParseDotBaseDamageFromTooltip(tipFireball), 24)
+    assertEquals(P.ParsePeriodicDuration(tipFireball), 8)
+    assertContains(norm("Lança uma bola flamejante que causa 131 a 175 de dano de Fogo e mais 24 de dano de Fogo ao longo de 8 s."), "additional 24 Fogo damage over 8 sec")
+
+    local tipFFB = FakeTooltip({ "Lança uma seta de fogofrio contra o inimigo, causando de 92 a 108 de dano de Fogofrio, reduzindo em 40% a velocidade de movimento e causando mais 27 de dano de Fogofrio ao longo de 9 s." })
+    local fMin, fMax = P.ParseBaseDamageFromTooltip(tipFFB)
+    assertEquals(fMin, 92)
+    assertEquals(fMax, 108)
+    assertEquals(P.ParseDotBaseDamageFromTooltip(tipFFB), 27)
+    assertEquals(P.ParsePeriodicDuration(tipFFB), 9)
+
+    local tipBarrier = FakeTooltip({ "Você se protege, absorvendo 811 de dano e aumentando em 15% seu dano de Gelo por 1 min." })
+    local bMin = P.ParseBaseDamageFromTooltip(tipBarrier)
+    assertEquals(bMin, 811)
+
+    local tipMissiles = FakeTooltip({ "Dispara Mísseis Arcanos contra o inimigo, causando 130 de dano Arcano a cada segundo por 5 s." })
+    local mMin = P.ParseBaseDamageFromTooltip(tipMissiles)
+    assertEquals(mMin, 130)
+end)

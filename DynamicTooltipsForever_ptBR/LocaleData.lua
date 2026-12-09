@@ -66,6 +66,7 @@ DTP.LocaleData.TalentPtToEn = {
     ["mente arcana"] = "Arcane Mind",
     ["poder arcano"] = "Arcane Power",
     ["massa crítica"] = "Critical Mass",
+    ["poder de fogo"] = "Fire Power",
     ["poder ígneo"] = "Fire Power",
     ["estilhaços de gelo"] = "Ice Shards",
     ["cone de frio aprimorado"] = "Improved Cone of Cold",
@@ -166,4 +167,16 @@ DTP.LocaleData.TalentSpellIDToEn = {
     [15473]   = "Shadowform",
     [1225132] = "Twin Disciplines",
     [1225139] = "Improved Mind Flay",
+    -- Mage (coletado em WoW Forever 1.60.1.71309 ptBR)
+    [11108]   = "Improved Flamestrike",
+    [11115]   = "Critical Mass",
+    [11124]   = "Fire Power",
+    [11190]   = "Improved Cone of Cold",
+    [11207]   = "Ice Shards",
+    [11232]   = "Arcane Mind",
+    [11242]   = "Arcane Impact",
+    [12042]   = "Arcane Power",
+    [15058]   = "Arcane Instability",
+    [18459]   = "Incineration",
+    [400574]  = "Arcane Blast", -- desambigua de [11242] "Impacto Arcano"
 }
